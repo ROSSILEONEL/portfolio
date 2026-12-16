@@ -3,3 +3,6 @@ dist
 .env
 .env.*
 *.log
+
+# Originales de las fotos (las optimizadas van en src/img)
+fotos/

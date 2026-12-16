@@ -1,7 +1,7 @@
 # Portfolio de Leonel Rossi
 
-Portfolio personal animado en stop motion: 24 piezas de plastilina que se remodelan, cuadro por cuadro, en una
-figura distinta para cada proyecto a medida que se hace scroll. Hecho con React, Vite y three.js.
+Portfolio personal: desarrollo web, entrenamiento, techno y docencia. Hecho con React, Vite y WebGL, sin librerías
+de animación.
 
 ```
 npm install
@@ -11,12 +11,12 @@ npm run build   # genera dist/
 
 | Archivo | Qué tiene |
 |---|---|
-| `src/contenido.js` | Los textos: proyectos, recorrido y tecnologías. |
-| `src/figuras.js` | Las figuras, armadas pieza por pieza. |
-| `src/escena.js` | La animación: material de plastilina, cuadros y cambios de figura. |
+| `src/contenido.js` | Proyectos, recorrido y tecnologías. |
+| `src/fotos.js` | Qué foto va detrás de cada sección. |
+| `src/fondo.js` | El shader: transición glitch entre fotos según el scroll. |
+| `src/ritmo.js` | Caja de ritmos sintetizada con Web Audio. |
 | `src/style.css` | Colores, tipografía y diseño responsive. |
 
-La animación corre a 10 cuadros por segundo a propósito. Se puede pausar, y respeta la preferencia de
-movimiento reducido del sistema.
+El fondo se puede pausar, y el sitio respeta la preferencia de movimiento reducido del sistema.
 
 Cada push a `main` publica el sitio con GitHub Pages (`.github/workflows/deploy.yml`).

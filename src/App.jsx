@@ -1,125 +1,218 @@
 import { useEffect, useRef, useState } from 'react'
-import { GITHUB, LINKEDIN, herramientas, proyectos, recorrido } from './contenido.js'
+import { flushSync } from 'react-dom'
+import Calculadora from './Calculadora.jsx'
+import Secuenciador from './Secuenciador.jsx'
+import { GITHUB, LINKEDIN, buildRoutine, herramientas, recorrido, tienda, totalPanol } from './contenido.js'
+import { crearFondo } from './fondo.js'
+import { fotos } from './fotos.js'
 
-// Borde de papel cortado a mano, distinto en cada sección. Siempre arriba y, si se pide, también abajo.
-function corte(semilla, abajo = false) {
-  const diente = (i) => Math.round((Math.abs(Math.sin((i + 1) * 12.9898 * semilla) * 43758.5453) % 1) * 22)
-  const puntos = []
-  for (let i = 0; i <= 32; i++) puntos.push(`${(i / 32) * 100}% ${diente(i)}px`)
-  for (let i = 32; i >= 0; i--) puntos.push(`${(i / 32) * 100}% calc(100% - ${abajo ? diente(i + 40) : 0}px)`)
-  return { clipPath: `polygon(${puntos.join(',')})` }
-}
+const SECCIONES = [
+  ['codigo', 'Código'],
+  ['entreno', 'Entreno'],
+  ['techno', 'Techno'],
+  ['clases', 'Clases'],
+  ['contacto', 'Contacto'],
+]
 
-function Escena({ id, semilla, children }) {
+// Título con dos copias de color que se separan con el glitch (--g lo mueve fondo.js).
+const Titulo = ({ como: Tag = 'h2', children }) => <Tag className="titulo" data-texto={children}>{children}</Tag>
+
+const Inmersiva = ({ id, children }) => (
+  <section id={id} className={`inmersiva ${id}`} data-foto={id}>
+    <div className="fija">{children}</div>
+  </section>
+)
+
+const Tecnologias = ({ lista }) => (
+  <ul className="tecnologias" aria-label="Tecnologías">{lista.map((t) => <li key={t}>{t}</li>)}</ul>
+)
+
+function Captura({ foto, abrir, className = '' }) {
   return (
-    <section id={id} className={`escena ${id}`} data-figura>
-      <div className="papel" style={corte(semilla)} />
-      <div className="cartel">{children}</div>
-    </section>
+    <button type="button" className={`captura ${className}`} onClick={(e) => abrir(foto, e.currentTarget.firstChild)}>
+      <img src={foto.src} width={foto.w} height={foto.h} alt={foto.alt} loading="lazy" />
+      <span className="oculto">Ampliar</span>
+    </button>
   )
 }
 
 export default function App() {
-  const lienzo = useRef(null)
-  const escena = useRef(null)
-  const [pausa, setPausa] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const lienzo = useRef(null), fondo = useRef(null), visor = useRef(null), origen = useRef(null)
+  const [quieto, setQuieto] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [activa, setActiva] = useState('')
+  const [ampliada, setAmpliada] = useState(null)
 
   useEffect(() => {
-    let vivo = true
-    // three.js se carga aparte: el texto aparece sin esperarlo.
-    import('./escena.js')
-      .then(({ crearEscena }) => {
-        if (vivo) escena.current = crearEscena(lienzo.current, [...document.querySelectorAll('[data-figura]')])
-      })
-      .catch((e) => console.warn('Sin escena 3D:', e.message))
+    const secciones = [...document.querySelectorAll('[data-foto]')]
+    try {
+      fondo.current = crearFondo(lienzo.current, secciones, secciones.map((s) => fotos[s.dataset.foto]))
+    } catch (e) {
+      console.warn('Sin fondo animado:', e.message)
+    }
+    const alScroll = () => {
+      let id = ''
+      for (const s of secciones) if (s.getBoundingClientRect().top < innerHeight * 0.5) id = s.id
+      setActiva(id)
+    }
+    alScroll()
+    addEventListener('scroll', alScroll, { passive: true })
     return () => {
-      vivo = false
-      escena.current?.destruir()
+      removeEventListener('scroll', alScroll)
+      fondo.current?.destruir()
     }
   }, [])
 
-  const alternar = () => {
-    escena.current?.pausar(!pausa)
-    setPausa(!pausa)
+  // La captura se agranda desde su lugar hasta el visor (View Transitions). Sin soporte, abre directo.
+  async function transicion(img, cambio, alFinal) {
+    if (!document.startViewTransition) {
+      cambio()
+      return alFinal?.()
+    }
+    if (img) img.style.viewTransitionName = 'captura'
+    const t = document.startViewTransition(() => {
+      if (img) img.style.viewTransitionName = ''
+      cambio()
+    })
+    t.finished.finally(() => alFinal?.())
+  }
+  const abrir = (foto, img) => {
+    origen.current = img
+    transicion(img, () => {
+      flushSync(() => setAmpliada(foto))
+      visor.current.showModal()
+    })
+  }
+  const cerrar = (e) => {
+    e?.preventDefault()
+    const img = origen.current
+    transicion(null, () => {
+      visor.current.close()
+      flushSync(() => setAmpliada(null))
+      if (img) img.style.viewTransitionName = 'captura'
+    }, () => { if (img) img.style.viewTransitionName = '' })
   }
 
+  const alternar = () => {
+    fondo.current?.pausar(!quieto)
+    setQuieto(!quieto)
+  }
+
+  const { pc, cel } = buildRoutine.capturas
   return (
     <>
-      <a className="saltar" href="#build-routine">Ir a los proyectos</a>
-      <canvas ref={lienzo} className="lienzo" aria-hidden="true" />
+      <a className="saltar" href="#codigo">Ir a los proyectos</a>
+      <canvas ref={lienzo} className="fondo" aria-hidden="true" />
+
       <header>
-        <nav aria-label="Principal">
-          <a href="#build-routine">Proyectos</a>
-          <a href="#recorrido">Recorrido</a>
-          <a href="#contacto">Contacto</a>
-        </nav>
+        <a className="marca" href="#inicio">Leonel Rossi</a>
+        <button type="button" onClick={alternar}>{quieto ? 'Animar fondo' : 'Pausar fondo'}</button>
       </header>
+      <nav className="barra" aria-label="Secciones">
+        {SECCIONES.map(([id, nombre]) => (
+          <a key={id} href={`#${id}`} aria-current={activa === id ? 'true' : undefined}>{nombre}</a>
+        ))}
+      </nav>
+
       <main>
-        <Escena id="inicio" semilla={1.1}>
-          <h1>Leonel Rossi</h1>
-          <p className="bajada">Desarrollo aplicaciones web de punta a punta y enseño programación en escuelas técnicas.</p>
+        <Inmersiva id="inicio">
+          <Titulo como="h1">Leonel Rossi</Titulo>
+          <p>Desarrollo aplicaciones web, entreno gente, hago techno y enseño programación.</p>
           <div className="acciones">
-            <a className="boton" href="#build-routine">Ver proyectos</a>
+            <a className="boton" href="#codigo">Ver proyectos</a>
             <a className="enlace" href={GITHUB}>GitHub</a>
           </div>
-        </Escena>
+        </Inmersiva>
 
-        {proyectos.map((p, i) => (
-          <Escena key={p.id} id={p.id} semilla={1.7 + i * 0.6}>
-            <h2>{p.titulo}</h2>
-            <p>{p.texto}</p>
-            <ul className="tecnologias" aria-label="Tecnologías">
-              {p.tecnologias.map((t) => <li key={t}>{t}</li>)}
-            </ul>
-            <div className="acciones">
-              <a className="boton" href={p.enlace}>Ver el código<span className="oculto"> de {p.titulo}</span></a>
+        <Inmersiva id="codigo">
+          <Titulo>Código</Titulo>
+          <p>Hago aplicaciones completas: la interfaz, la API y la base de datos.</p>
+        </Inmersiva>
+
+        <div className="banda">
+          <article className="proyecto principal">
+            <div className="ficha">
+              <h3>Build Routine</h3>
+              <div>
+                <p>Rutinas de gimnasio con registro de peso y repeticiones serie por serie, temporizador de descanso, técnica de cada ejercicio y fuerza máxima estimada.</p>
+                <Tecnologias lista={buildRoutine.tecnologias} />
+                <a className="boton" href={buildRoutine.enlace}>Ver el código<span className="oculto"> de Build Routine</span></a>
+              </div>
             </div>
-          </Escena>
-        ))}
+            <div className="escenario">
+              <Captura foto={pc} abrir={abrir} className="pc" />
+              <div className="celulares">
+                {cel.map((c) => <Captura key={c.id} foto={c} abrir={abrir} className="cel" />)}
+              </div>
+            </div>
+          </article>
 
-        <Escena id="docencia" semilla={3.9}>
-          <h2>También doy clases</h2>
+          <article className="proyecto doble">
+            <Captura foto={totalPanol.captura} abrir={abrir} className="pc" />
+            <div>
+              <h3>Total Pañol</h3>
+              <p>Control de herramientas y netbooks para el pañol de una escuela técnica: qué está disponible, en uso o en mantenimiento, y quién lo tiene. En desarrollo.</p>
+              <Tecnologias lista={totalPanol.tecnologias} />
+              <a className="boton" href={totalPanol.enlace}>Ver el código<span className="oculto"> de Total Pañol</span></a>
+            </div>
+          </article>
+
+          <article className="proyecto ficha">
+            <h3>Tienda online</h3>
+            <div>
+              <p>E-commerce con catálogo, carrito, registro de usuarios y panel de administración. La API maneja roles y tiene sus propios tests.</p>
+              <Tecnologias lista={tienda.tecnologias} />
+              <a className="boton" href={tienda.enlace}>Ver el código<span className="oculto"> de la tienda online</span></a>
+            </div>
+          </article>
+        </div>
+
+        <Inmersiva id="entreno">
+          <Titulo>Entreno</Titulo>
+          <p>Como Rossi Fit armo rutinas de musculación para mis alumnos. También desarrollé mi propia app para registrarlas.</p>
+        </Inmersiva>
+        <div className="banda"><Calculadora /></div>
+
+        <Inmersiva id="techno">
+          <Titulo>Techno</Titulo>
+          <p>Prendé y apagá pasos para armar tu ritmo. El fondo sigue al bombo.</p>
+          <Secuenciador />
+        </Inmersiva>
+
+        <Inmersiva id="clases">
+          <Titulo>Clases</Titulo>
           <p>Desde 2014 enseño informática y programación en escuelas de Quilmes y Florencio Varela.</p>
-          <div className="acciones">
-            <a className="boton" href={`${GITHUB}/lpr2026`}>Material de mis clases</a>
-          </div>
-        </Escena>
+          <div className="acciones"><a className="boton" href={`${GITHUB}/lpr2026`}>Material de mis clases</a></div>
+        </Inmersiva>
 
-        <section id="recorrido" className="recorrido">
-          <div className="papel" style={corte(4.6, true)} />
-          <div className="columnas">
-            <div>
-              <h2>Recorrido</h2>
-              <ol>
-                {recorrido.map((r) => (
-                  <li key={r.que}>
-                    <span>{r.cuando}</span>
-                    <div><strong>{r.que}</strong><br />{r.donde}</div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-            <div>
-              <h2>Con qué trabajo</h2>
-              <dl>
-                {herramientas.map((h) => (
-                  <div key={h.grupo}><dt>{h.grupo}</dt><dd>{h.lista}</dd></div>
-                ))}
-              </dl>
-            </div>
-          </div>
-        </section>
+        <div className="banda columnas">
+          <section aria-labelledby="t-recorrido">
+            <h3 id="t-recorrido">Recorrido</h3>
+            <ol>
+              {recorrido.map((r) => (
+                <li key={r.que}><span>{r.cuando}</span><div><strong>{r.que}</strong><br />{r.donde}</div></li>
+              ))}
+            </ol>
+          </section>
+          <section aria-labelledby="t-trabajo">
+            <h3 id="t-trabajo">Con qué trabajo</h3>
+            <dl>{herramientas.map((h) => <div key={h.grupo}><dt>{h.grupo}</dt><dd>{h.lista}</dd></div>)}</dl>
+          </section>
+        </div>
 
-        <Escena id="contacto" semilla={5.3}>
-          <h2>¿Hacemos algo juntos?</h2>
+        <Inmersiva id="contacto">
+          <Titulo>Hablemos</Titulo>
           <p>Escribime por LinkedIn y contame qué estás armando.</p>
           <div className="acciones">
             <a className="boton" href={LINKEDIN}>Ir a mi LinkedIn</a>
             <a className="enlace" href={GITHUB}>GitHub</a>
           </div>
-        </Escena>
+        </Inmersiva>
       </main>
-      <button className="pausa" type="button" onClick={alternar}>{pausa ? 'Animar' : 'Pausar'}</button>
+
+      <dialog ref={visor} onCancel={cerrar} onClick={(e) => e.target === visor.current && cerrar()} aria-label="Captura ampliada">
+        <button type="button" className="boton" onClick={cerrar}>Cerrar</button>
+        {ampliada && <img src={ampliada.src} width={ampliada.w} height={ampliada.h} alt={ampliada.alt} style={{ viewTransitionName: 'captura' }} />}
+      </dialog>
     </>
   )
 }

@@ -1,33 +1,36 @@
-// Todo el texto del portfolio vive acá: para cambiar algo no hace falta tocar los componentes.
+// Los textos que más cambian: proyectos, recorrido y tecnologías.
+import brGrupos from './img/br-grupos.webp'
+import brInicio from './img/br-inicio.webp'
+import brPc from './img/br-pc.webp'
+import brRutina from './img/br-rutina.webp'
+import panol from './img/panol.webp'
+
 export const GITHUB = 'https://github.com/ROSSILEONEL'
 export const LINKEDIN = 'https://www.linkedin.com/in/rossileonel11'
 
-export const proyectos = [
-  {
-    id: 'build-routine',
-    titulo: 'Build Routine',
-    texto:
-      'App para armar rutinas de gimnasio y registrar peso y repeticiones serie por serie. Tiene temporizador de descanso, video con la técnica de cada ejercicio y seguimiento del progreso.',
-    tecnologias: ['React', 'Node.js', 'Express', 'MongoDB'],
-    enlace: `${GITHUB}/build-routine`,
+export const buildRoutine = {
+  enlace: `${GITHUB}/build-routine`,
+  tecnologias: ['React', 'Node.js', 'Express', 'MongoDB'],
+  capturas: {
+    pc: { id: 'br-pc', src: brPc, w: 1800, h: 1125, alt: 'Build Routine en la computadora: plan de entrenamiento con las series de prensa de piernas' },
+    cel: [
+      { id: 'br-inicio', src: brInicio, w: 780, h: 1688, alt: 'Inicio de Build Routine en el celular, con el objetivo y el plan' },
+      { id: 'br-rutina', src: brRutina, w: 780, h: 1688, alt: 'Sesión en curso: peso y repeticiones de cada serie' },
+      { id: 'br-grupos', src: brGrupos, w: 780, h: 1688, alt: 'Catálogo de rutinas por grupo muscular' },
+    ],
   },
-  {
-    id: 'total-panol',
-    titulo: 'Total Pañol',
-    texto:
-      'Control de herramientas y netbooks para el pañol de una escuela técnica de Quilmes. Muestra qué está disponible, en uso o en mantenimiento, y qué curso, docente o alumno lo tiene. Está en desarrollo.',
-    tecnologias: ['Next.js', 'TypeScript', 'Tailwind CSS'],
-    enlace: `${GITHUB}/total-pa-ol`,
-  },
-  {
-    id: 'tienda',
-    titulo: 'Tienda online',
-    texto:
-      'E-commerce con catálogo, carrito, registro de usuarios y un panel de administración para cargar y editar productos. La API maneja roles y tiene sus propios tests.',
-    tecnologias: ['React', 'TypeScript', 'Redux Toolkit', 'Express', 'MongoDB'],
-    enlace: `${GITHUB}/front-mongodb-ecommerce`,
-  },
-]
+}
+
+export const totalPanol = {
+  enlace: `${GITHUB}/total-pa-ol`,
+  tecnologias: ['Next.js', 'TypeScript', 'Tailwind CSS'],
+  captura: { id: 'panol', src: panol, w: 1600, h: 1000, alt: 'Total Pañol: tablero de netbooks en uso, disponibles y en mantenimiento, con datos de ejemplo' },
+}
+
+export const tienda = {
+  enlace: `${GITHUB}/front-mongodb-ecommerce`,
+  tecnologias: ['React', 'TypeScript', 'Redux Toolkit', 'Express', 'MongoDB'],
+}
 
 export const recorrido = [
   { cuando: '2014 a hoy', que: 'Docente de informática y programación', donde: 'Escuelas secundarias y técnicas de Quilmes y Florencio Varela' },
