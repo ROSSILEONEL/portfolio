@@ -1,65 +1,113 @@
-// Fondo WebGL: una foto por sección. Al hacer scroll, una se rompe en bloques y aparece la siguiente.
-// El glitch depende del scroll y no del reloj: si la persona no se mueve, la pantalla no parpadea.
+// Fondo WebGL, siempre en movimiento. Cada foto flota, reacciona al puntero y, al hacer scroll,
+// se vuelve luz y partículas que arman la siguiente. Dos capas: la imagen y las partículas.
 import { pulso } from './ritmo.js'
 
-const VERTICE = `attribute vec2 a; varying vec2 uv; void main(){ uv = a * .5 + .5; gl_Position = vec4(a, 0., 1.); }`
-
-const FRAGMENTO = `precision highp float;
-varying vec2 uv;
-uniform sampler2D uA, uB; uniform vec4 uFA, uFB; uniform vec2 uTipo, uTinte, uTam;
+const COMUN = `precision highp float;
+uniform sampler2D uA, uB; uniform vec4 uFA, uFB; uniform vec2 uTipo, uTinte, uTam, uMouse, uBanda;
+uniform vec3 uBajoA, uAltoA, uBajoB, uAltoB;
 uniform float uP, uT, uPulso, uAngosto;
 float azar(float n){ return fract(sin(n * 127.1) * 43758.5453); }
 float azar2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float ruido(float x){ float i = floor(x), f = fract(x); return mix(azar(i), azar(i + 1.), f * f * (3. - 2. * f)); }
+float ruido(vec2 p){
+  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(azar2(i), azar2(i + vec2(1., 0.)), f.x), mix(azar2(i + vec2(0., 1.)), azar2(i + 1.), f.x), f.y);
+}
+float nube(vec2 p){ return ruido(p) * .62 + ruido(p * 2.3 + 7.) * .38; }
+vec2 corriente(vec2 p, float t){
+  float a = nube(p * 1.7 + vec2(t * .09, -t * .06)) * 12.57;
+  return vec2(cos(a), sin(a));
+}
+// Orden en que cada zona pasa de una foto a la otra: de abajo hacia arriba, en forma de humo.
+float umbral(vec2 p){ return nube(p * vec2(uTam.x / uTam.y, 1.) * 2.4) * .62 + p.y * .38; }
+float avance(){ return uP * 1.3 - .15; }
 
-// Tubos de luz de la sección techno: no es una foto, se dibuja y sigue el ritmo.
 vec3 tubos(vec2 p){
-  float n = uAngosto > .5 ? 12. : 30., x = p.x * n, c = floor(x), f = fract(x) - .5;
-  float alto = .12 + .5 * ruido(c * .7 + uT * .35) + uPulso * .3 * azar(c + 3.);
-  float y = abs(p.y - .56);
-  float luz = smoothstep(alto, alto * .25, y);
-  float nucleo = exp(-f * f * 42.) * luz, halo = exp(-f * f * 5.) * luz * .42;
-  vec3 color = azar(c * 1.7) > .82 ? vec3(.76, .95, .42) : mix(vec3(.2, .16, .95), vec3(.66, .34, 1.), azar(c + 9.));
-  return color * (halo + nucleo * 1.1) + vec3(.9, .85, 1.) * nucleo * .28;
+  float n = uAngosto > .5 ? 11. : 26., x = p.x * n + sin(p.y * 2. + uT * .3) * .25, c = floor(x), f = fract(x) - .5;
+  float alto = .14 + .46 * (.5 + .5 * sin(uT * (.35 + azar(c) * .5) + c * 1.9)) + uPulso * .28 * azar(c + 3.);
+  float luz = smoothstep(alto, alto * .2, abs(p.y - .56));
+  return vec3(exp(-f * f * 36.) * luz * .95 + exp(-f * f * 5.) * luz * .24);
 }
-vec3 foto(vec2 p, float b){
-  if (b > .5) return uTipo.y > .5 ? tubos(p) : texture2D(uB, p * uFB.xy + uFB.zw).rgb;
-  return uTipo.x > .5 ? tubos(p) : texture2D(uA, p * uFA.xy + uFA.zw).rgb;
-}
-void main(){
-  float g = sin(uP * 3.14159), paso = floor(uP * 16.), asp = uTam.x / uTam.y;
-  vec2 p = uv;
-  // franjas corridas
-  float f1 = azar(floor(uv.y * 15.) + paso * 3.1), f2 = azar(floor(uv.y * 64.) + paso * 7.7);
-  p.x += (step(.55, f1) * (azar(f1 * 91.) - .5) * .42 + step(.86, f2) * (azar(f2 * 57.) - .5) * .2) * g;
-  // columnas estiradas, como una imagen que no termina de cargar
-  float col = floor(uv.x * 22. * max(asp, .6));
-  p.y = mix(p.y, (floor(p.y * 5.) + .5) / 5., step(.68, azar(col + paso)) * g * .85);
-  // microcorte en reposo: corto, chico y cada varios segundos
-  float reposo = step(.965, fract(uT * .16)) * (1. - g);
-  p.x += step(.8, azar(floor(uv.y * 22.) + floor(uT))) * reposo * .018;
-  // la foto nueva entra por bloques de distinto tamaño
-  vec2 grande = floor(uv * vec2(7. * asp, 7.)), chico = floor(uv * vec2(28. * asp, 28.));
-  float umbral = azar2(grande) * .55 + azar2(chico) * .25 + uv.x * .2;
-  float b = step(umbral, uP * 1.04 - .02);
-  float s = .0018 + g * .022 + reposo * .006 + uPulso * .003;
-  float tubo = mix(uTipo.x, uTipo.y, b);
-  s *= mix(1., .12, tubo * (1. - g)); // los tubos quedan limpios: violeta y lima
-  vec3 centro = foto(p, b);
-  vec3 c = vec3(foto(p + vec2(s, 0.), b).r, centro.g, foto(p - vec2(s, 0.), b).b);
-  // tinte negro > violeta > lima
+vec3 color(vec3 c, vec3 bajo, vec3 alto, float tinte){
   float l = dot(c, vec3(.3, .59, .11));
-  vec3 duo = mix(vec3(.015, .015, .03), vec3(.42, .2, .95), smoothstep(.02, .48, l));
-  duo = mix(duo, vec3(.8, .97, .5), smoothstep(.42, .92, l));
-  c = mix(c, duo, min(1., mix(uTinte.x, uTinte.y, b) + g * .6));
-  // lugar para el texto
-  c *= uAngosto > .5 ? mix(.16, 1., smoothstep(.3 + tubo * .34, .66 + tubo * .3, uv.y)) : mix(.1, 1., smoothstep(.26, .66, uv.x));
-  c *= .95 + .05 * sin(gl_FragCoord.y * 2.1);
-  c += (azar2(gl_FragCoord.xy + floor(uT * 12.)) - .5) * .035;
+  vec3 d = mix(vec3(.012, .012, .03), bajo, smoothstep(.02, .42, l));
+  return mix(c, mix(d, alto, smoothstep(.34, .9, l)), tinte);
+}
+vec3 fotoA(vec2 p){ return color(uTipo.x > .5 ? tubos(p) : texture2D(uA, p * uFA.xy + uFA.zw).rgb, uBajoA, uAltoA, uTinte.x); }
+vec3 fotoB(vec2 p){ return color(uTipo.y > .5 ? tubos(p) : texture2D(uB, p * uFB.xy + uFB.zw).rgb, uBajoB, uAltoB, uTinte.y); }
+// 1 detrás de las secciones con capturas y texto: ahí la foto casi se apaga y quedan las partículas.
+float enBanda(float y){ return smoothstep(uBanda.x - .06, uBanda.x + .1, y) * (1. - smoothstep(uBanda.y - .1, uBanda.y + .06, y)); }
+`
+const V_IMAGEN = `attribute vec2 a; varying vec2 uv; void main(){ uv = a * .5 + .5; gl_Position = vec4(a, 0., 1.); }`
+const F_IMAGEN = `${COMUN}
+varying vec2 uv;
+void main(){
+  float g = sin(uP * 3.14159), asp = uTam.x / uTam.y;
+  vec2 f = corriente(uv, uT), d = (uv - uMouse) * vec2(asp, 1.);
+  float cerca = exp(-dot(d, d) * 9.);
+  // respiración, profundidad y una lente de agua bajo el puntero
+  vec2 p = uv + f * (.0016 + g * .05) + (uMouse - .5) * -.022 - d * cerca * .045 + f * cerca * .005;
+  vec2 pa = (p - .5) * (.95 - uP * .22) + .5, pb = (p - .5) * (.95 + (1. - uP) * .28) + .5;
+  float u = umbral(uv), b = smoothstep(u - .1, u + .1, avance());
+  vec3 c = vec3(0.);
+  if (g > .02) {
+    // durante el cambio la luz se estira siguiendo la corriente
+    vec2 largo = (vec2(0., 1.) + f * .7) * g * .034;
+    for (int i = 0; i < 7; i++) {
+      vec2 o = largo * (float(i) - 3.);
+      c += mix(fotoA(pa + o), fotoB(pb + o), b);
+    }
+    c /= 7.;
+    c *= 1. + g * .5;
+  } else c = uP > .5 ? fotoB(pb) : fotoA(pa);
+  vec3 luz = mix(uAltoA, uAltoB, uP);
+  float frente = (avance() - u) / .07;
+  c += luz * exp(-frente * frente) * g * .34;
+  // velos de color que nunca se quedan quietos
+  float velo = nube(uv * vec2(asp, 1.) * 1.3 + vec2(uT * .05, uT * .035));
+  c += mix(uBajoA, uBajoB, uP) * smoothstep(.5, .95, velo) * .3;
+  float tubo = mix(uTipo.x, uTipo.y, uP);
+  c *= uAngosto > .5 ? mix(.17, 1., smoothstep(.3 + tubo * .34, .66 + tubo * .3, uv.y)) : mix(.14, 1., smoothstep(.22, .64, uv.x));
+  c *= mix(1., .055, enBanda(uv.y));
+  c += mix(uBajoA, uBajoB, uP) * smoothstep(.5, .95, velo) * .2 * enBanda(uv.y);
+  c += (azar2(gl_FragCoord.xy) - .5) * .022;
   gl_FragColor = vec4(c, 1.);
 }`
 
-const sujetar = (x) => Math.min(1, Math.max(0, x))
+const V_PUNTOS = `${COMUN}
+attribute vec3 a; varying vec4 vC;
+void main(){
+  float r = a.z, r2 = azar(r * 91.7), g = sin(uP * 3.14159);
+  vec2 p = a.xy; float brillo, tam; vec3 c;
+  if (r > .955) {
+    // polvo: está siempre, en toda la página
+    p.y = fract(p.y + uT * (.008 + r2 * .022));
+    p.x = fract(p.x + sin(uT * .14 + r2 * 40.) * .03);
+    p += corriente(p, uT) * (.014 + uPulso * .012 * r2);
+    brillo = (.2 + .6 * r2) * (.6 + .4 * sin(uT * (.4 + r2) + r2 * 60.)) * smoothstep(0., .08, p.y) * smoothstep(1., .9, p.y);
+    tam = 1.4 + r2 * r2 * 4.5;
+    c = mix(uAltoA, uAltoB, uP);
+  } else {
+    // pedacitos de la foto que se despegan cuando les toca cambiar
+    float v = avance() - umbral(p);
+    brillo = smoothstep(-.09, .0, v) * (1. - smoothstep(.04, .4, v)) * smoothstep(.0, .12, g);
+    c = fotoA(p) * 1.5 + mix(uAltoA, uAltoB, uP) * .14;
+    brillo *= smoothstep(.1, .42, dot(c, vec3(.33)));
+    float viaje = max(0., v + .05);
+    p += corriente(p * 1.4 + r2 * .25, uT) * viaje * (.22 + r2 * .4) + vec2(0., viaje * (.3 + r2 * .7));
+    tam = 1.2 + r2 * 2.6;
+  }
+  vec2 d = (p - uMouse) * vec2(uTam.x / uTam.y, 1.);
+  p += d * exp(-dot(d, d) * 14.) * .4;
+  float lado = uAngosto > .5 ? smoothstep(.12, .5, p.y) * .75 + .25 : smoothstep(.1, .6, p.x) * .7 + .3;
+  vC = vec4(c, brillo * lado);
+  gl_PointSize = brillo < .01 ? 0. : tam * uTam.y / 820.;
+  gl_Position = vec4(p * 2. - 1., 0., 1.);
+}`
+const F_PUNTOS = `precision mediump float; varying vec4 vC;
+void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vC.rgb * vC.a * smoothstep(.5, .1, d), 1.); }`
+
+const UNIFORMES = ['uA', 'uB', 'uFA', 'uFB', 'uTipo', 'uTinte', 'uTam', 'uMouse', 'uBanda', 'uBajoA', 'uAltoA', 'uBajoB', 'uAltoB', 'uP', 'uT', 'uPulso', 'uAngosto']
+const sujetar = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 
 async function cargar(foto) {
   if (foto.dibujo) return foto.dibujo()
@@ -69,61 +117,72 @@ async function cargar(foto) {
   return img
 }
 
-export function crearFondo(canvas, secciones, fotos) {
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' })
+export function crearFondo(canvas, secciones, bandas, fotos) {
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: false })
   if (!gl) return null
-  const compilar = (tipo, fuente) => {
-    const s = gl.createShader(tipo)
-    gl.shaderSource(s, fuente)
-    gl.compileShader(s)
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s))
-    return s
+
+  function programa(v, f) {
+    const p = gl.createProgram()
+    for (const [tipo, fuente] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
+      const s = gl.createShader(tipo)
+      gl.shaderSource(s, fuente)
+      gl.compileShader(s)
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s))
+      gl.attachShader(p, s)
+    }
+    gl.bindAttribLocation(p, 0, 'a')
+    gl.linkProgram(p)
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p))
+    return { p, u: Object.fromEntries(UNIFORMES.map((n) => [n, gl.getUniformLocation(p, n)])) }
   }
-  const prog = gl.createProgram()
-  gl.attachShader(prog, compilar(gl.VERTEX_SHADER, VERTICE))
-  gl.attachShader(prog, compilar(gl.FRAGMENT_SHADER, FRAGMENTO))
-  gl.linkProgram(prog)
-  gl.useProgram(prog)
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+  const imagen = programa(V_IMAGEN, F_IMAGEN), puntos = programa(V_PUNTOS, F_PUNTOS)
+  const buffer = (datos) => {
+    const b = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, b)
+    gl.bufferData(gl.ARRAY_BUFFER, datos, gl.STATIC_DRAW)
+    return b
+  }
+  const CANTIDAD = innerWidth < 800 ? 11000 : 26000
+  const triangulo = buffer(new Float32Array([-1, -1, 3, -1, -1, 3]))
+  const nube = buffer(Float32Array.from({ length: CANTIDAD * 3 }, Math.random))
   gl.enableVertexAttribArray(0)
-  gl.bindAttribLocation(prog, 0, 'a')
-  gl.vertexAttribPointer(gl.getAttribLocation(prog, 'a'), 2, gl.FLOAT, false, 0, 0)
-  const u = (n) => gl.getUniformLocation(prog, n)
-  const U = Object.fromEntries(['uA', 'uB', 'uFA', 'uFB', 'uTipo', 'uTinte', 'uTam', 'uP', 'uT', 'uPulso', 'uAngosto'].map((n) => [n, u(n)]))
-  gl.uniform1i(U.uA, 0)
-  gl.uniform1i(U.uB, 1)
+  gl.blendFunc(gl.ONE, gl.ONE)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
 
-  let sucio = true, vivo = true, raf = 0, ultimo = 0, reloj = 0, antes = '', quieto = false
-  const texturas = fotos.map((foto) => {
-    const t = { tex: gl.createTexture(), w: 1, h: 1, foto }
+  let sucio = true, vivo = true, raf = 0, ultimo = 0, reloj = 0, quieto = false
+  // La primera entrada sale de negro: la página se arma sola al cargar.
+  let pos = -1, listo = false
+  const mouse = { x: 0.6, y: 0.5, px: 0.6, py: 0.5 }
+
+  const negro = { w: 1, h: 1, foto: { ...fotos[0], tubos: false } }
+  const texturas = [negro, ...fotos.map((foto) => ({ w: 1, h: 1, foto }))]
+  texturas.forEach((t, n) => {
+    t.tex = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, t.tex)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([8, 8, 14]))
-    if (!foto.tubos)
-      cargar(foto).then((img) => {
-        if (!vivo) return
-        gl.activeTexture(gl.TEXTURE0)
-        gl.bindTexture(gl.TEXTURE_2D, t.tex)
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
-        for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]])
-          gl.texParameteri(gl.TEXTURE_2D, k, v)
-        t.w = img.width
-        t.h = img.height
-        sucio = true
-      }).catch(() => {})
-    return t
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([5, 6, 10]))
+    if (n === 0 || t.foto.tubos) return
+    cargar(t.foto).then((img) => {
+      if (!vivo) return
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, t.tex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
+      for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]])
+        gl.texParameteri(gl.TEXTURE_2D, k, v)
+      t.w = img.width
+      t.h = img.height
+      sucio = true
+    }).catch(() => {}).finally(() => { if (n === 1) listo = true })
   })
 
   // Como object-fit: cover, pero respetando dónde está lo importante de cada foto.
   function encuadre(t) {
     const r = canvas.width / canvas.height / (t.w / t.h), [fx, fy] = t.foto.foco ?? [0.5, 0.5]
-    const ex = Math.min(1, r), ey = Math.min(1, 1 / r), libre = canvas.width > canvas.height ? 0.5 : fx
-    return [ex, ey, sujetar((libre - ex / 2) / (1 - ex || 1)) * (1 - ex), (1 - fy) * (1 - ey)]
+    const ex = Math.min(1, r), ey = Math.min(1, 1 / r), cx = canvas.width > canvas.height ? 0.5 : fx
+    return [ex, ey, sujetar(cx - ex / 2, 0, 1 - ex), (1 - fy) * (1 - ey)]
   }
 
   function medir() {
-    const d = Math.min(devicePixelRatio, 1.25)
+    const d = Math.min(devicePixelRatio, innerWidth < 800 ? 1.5 : 1)
     canvas.width = Math.round(canvas.clientWidth * d)
     canvas.height = Math.round(canvas.clientHeight * d)
     gl.viewport(0, 0, canvas.width, canvas.height)
@@ -133,44 +192,84 @@ export function crearFondo(canvas, secciones, fotos) {
   const menos = matchMedia('(prefers-reduced-motion: reduce)')
   function ciclo(ahora) {
     raf = requestAnimationFrame(ciclo)
-    if (ahora - ultimo < 32) return
-    const dt = Math.min(0.1, (ahora - ultimo) / 1000)
+    const dt = Math.min(0.05, (ahora - ultimo) / 1000)
     ultimo = ahora
-    const alto = innerHeight
-    let i = 0, p = 0, visible = false
+    const alto = innerHeight, anima = !quieto && !menos.matches
+
+    let destino = 0
+    for (let n = 1; n < secciones.length; n++) destino += sujetar((alto * 0.85 - secciones[n].getBoundingClientRect().top) / (alto * 0.95))
+    if (!listo) destino = -1
+    if (menos.matches) pos = Math.round(destino)
+    else {
+      // Si se salta lejos desde el menú, se muestra solo el último cambio.
+      if (Math.abs(destino - pos) > 1.4) pos = destino - Math.sign(destino - pos)
+      const falta = destino - pos
+      pos = Math.abs(falta) < 0.0005 ? destino : pos + falta * (1 - Math.exp(-dt * (pos < 0 ? 2.2 : 6)))
+    }
+    const moviendo = pos !== destino
     secciones.forEach((s, n) => {
-      const r = s.getBoundingClientRect()
-      if (r.top < alto && r.bottom > 0) {
-        visible = true
-        i = n
-        p = n === 0 ? 1 : sujetar((alto * 0.7 - r.top) / (alto * 0.95))
-        if (menos.matches) p = Math.round(p)
-        s.style.setProperty('--g', menos.matches || n === 0 ? 0 : Math.sin(p * Math.PI).toFixed(3))
-      }
+      const p = sujetar(pos - n + 1).toFixed(3)
+      if (s.dataset.p !== p) { s.dataset.p = p; s.style.setProperty('--p', p) }
     })
-    const anima = !quieto && !menos.matches, clave = `${i}|${p.toFixed(3)}`
-    if (!visible || (!anima && !sucio && clave === antes)) return
-    if (anima) reloj += dt
-    antes = clave
+
+    mouse.x += (mouse.px - mouse.x) * (1 - Math.exp(-dt * 5))
+    mouse.y += (mouse.py - mouse.y) * (1 - Math.exp(-dt * 5))
+    let banda = [-2, -1]
+    for (const b of bandas) {
+      const r = b.getBoundingClientRect()
+      if (r.top < alto && r.bottom > 0) banda = [1 - r.bottom / alto, 1 - r.top / alto]
+    }
+    const clave = `${banda} ${pos}`
+    if (!anima && !moviendo && !sucio && clave === ciclo.antes) return
+    ciclo.antes = clave
     sucio = false
-    const a = texturas[Math.max(0, i - 1)], b = texturas[i]
+    if (anima) reloj += dt
+
+    const i = Math.min(Math.floor(pos) + 1, texturas.length - 2), p = pos + 1 - i
+    const a = texturas[i], b = texturas[i + 1]
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, a.tex)
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, b.tex)
-    gl.uniform4fv(U.uFA, encuadre(a))
-    gl.uniform4fv(U.uFB, encuadre(b))
-    gl.uniform2f(U.uTipo, a.foto.tubos ? 1 : 0, b.foto.tubos ? 1 : 0)
-    gl.uniform2f(U.uTinte, a.foto.tinte ?? 0, b.foto.tinte ?? 0)
-    gl.uniform2f(U.uTam, canvas.width, canvas.height)
-    gl.uniform1f(U.uP, p)
-    gl.uniform1f(U.uT, reloj)
-    gl.uniform1f(U.uPulso, anima ? pulso() : 0)
-    gl.uniform1f(U.uAngosto, innerWidth < 800 ? 1 : 0)
+    const capa = ({ p: prog, u }) => {
+      gl.useProgram(prog)
+      gl.uniform1i(u.uA, 0)
+      gl.uniform1i(u.uB, 1)
+      gl.uniform4fv(u.uFA, encuadre(a))
+      gl.uniform4fv(u.uFB, encuadre(b))
+      gl.uniform2f(u.uTipo, a.foto.tubos ? 1 : 0, b.foto.tubos ? 1 : 0)
+      gl.uniform2f(u.uTinte, a.foto.tinte, b.foto.tinte)
+      gl.uniform2f(u.uTam, canvas.width, canvas.height)
+      gl.uniform2f(u.uMouse, mouse.x, mouse.y)
+      gl.uniform2fv(u.uBanda, banda)
+      gl.uniform3fv(u.uBajoA, a.foto.bajo)
+      gl.uniform3fv(u.uAltoA, a.foto.alto)
+      gl.uniform3fv(u.uBajoB, b.foto.bajo)
+      gl.uniform3fv(u.uAltoB, b.foto.alto)
+      gl.uniform1f(u.uP, p)
+      gl.uniform1f(u.uT, reloj + 20)
+      gl.uniform1f(u.uPulso, anima ? pulso() : 0)
+      gl.uniform1f(u.uAngosto, innerWidth < 800 ? 1 : 0)
+    }
+    gl.disable(gl.BLEND)
+    capa(imagen)
+    gl.bindBuffer(gl.ARRAY_BUFFER, triangulo)
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.enable(gl.BLEND)
+    capa(puntos)
+    gl.bindBuffer(gl.ARRAY_BUFFER, nube)
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0)
+    gl.drawArrays(gl.POINTS, 0, CANTIDAD)
   }
 
+  const mover = (e) => {
+    if (e.pointerType !== 'mouse' || menos.matches || quieto) return
+    mouse.px = e.clientX / innerWidth
+    mouse.py = 1 - e.clientY / innerHeight
+  }
   addEventListener('resize', medir)
+  addEventListener('pointermove', mover)
   medir()
   raf = requestAnimationFrame(ciclo)
   return {
@@ -179,6 +278,7 @@ export function crearFondo(canvas, secciones, fotos) {
       vivo = false
       cancelAnimationFrame(raf)
       removeEventListener('resize', medir)
+      removeEventListener('pointermove', mover)
     },
   }
 }

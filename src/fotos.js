@@ -65,11 +65,13 @@ const clases = lienzo((x) => {
   }
 })
 
+// bajo y alto = los dos colores de luz de la sección. El acento de botones y textos está en style.css.
+const naranja = { bajo: [0.36, 0.16, 0.95], alto: [1, 0.56, 0.32] }
 export const fotos = {
-  inicio: { dibujo: provisorio, foco: [0.7, 0.5], tinte: 0.3 },
-  codigo: { dibujo: codigo, foco: [0.62, 0.4], tinte: 0.15 },
-  entreno: { src: entreno, foco: [0.4, 0.4], tinte: 0.55 },
-  techno: { tubos: true },
-  clases: { dibujo: clases, foco: [0.6, 0.4], tinte: 0.1 },
-  contacto: { dibujo: provisorio, foco: [0.7, 0.5], tinte: 0.8 },
+  inicio: { dibujo: provisorio, foco: [0.7, 0.5], tinte: 0.5, ...naranja },
+  codigo: { dibujo: codigo, foco: [0.62, 0.4], tinte: 0.9, bajo: [0.06, 0.24, 0.95], alto: [0.5, 0.94, 1] },
+  entreno: { src: entreno, foco: [0.4, 0.4], tinte: 0.72, bajo: [0.03, 0.34, 0.3], alto: [0.76, 0.95, 0.42] },
+  techno: { tubos: true, tinte: 1, bajo: [0.5, 0.06, 0.88], alto: [1, 0.46, 0.8] },
+  clases: { dibujo: clases, foco: [0.6, 0.4], tinte: 0.95, bajo: [0.72, 0.15, 0.28], alto: [1, 0.8, 0.4] },
+  contacto: { dibujo: provisorio, foco: [0.7, 0.5], tinte: 0.85, ...naranja },
 }

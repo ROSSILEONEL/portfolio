@@ -13,7 +13,8 @@ npm run build   # genera dist/
 |---|---|
 | `src/contenido.js` | Proyectos, recorrido y tecnologías. |
 | `src/fotos.js` | Qué foto va detrás de cada sección. |
-| `src/fondo.js` | El shader: transición glitch entre fotos según el scroll. |
+| `src/fondo.js` | El fondo: fotos que se vuelven luz y partículas según el scroll. |
+| `src/Titulo.jsx` | Títulos animados letra por letra. |
 | `src/ritmo.js` | Caja de ritmos sintetizada con Web Audio. |
 | `src/style.css` | Colores, tipografía y diseño responsive. |
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import Calculadora from './Calculadora.jsx'
 import Secuenciador from './Secuenciador.jsx'
+import Titulo from './Titulo.jsx'
 import { GITHUB, LINKEDIN, buildRoutine, herramientas, recorrido, tienda, totalPanol } from './contenido.js'
 import { crearFondo } from './fondo.js'
 import { fotos } from './fotos.js'
@@ -13,9 +14,6 @@ const SECCIONES = [
   ['clases', 'Clases'],
   ['contacto', 'Contacto'],
 ]
-
-// Título con dos copias de color que se separan con el glitch (--g lo mueve fondo.js).
-const Titulo = ({ como: Tag = 'h2', children }) => <Tag className="titulo" data-texto={children}>{children}</Tag>
 
 const Inmersiva = ({ id, children }) => (
   <section id={id} className={`inmersiva ${id}`} data-foto={id}>
@@ -45,7 +43,7 @@ export default function App() {
   useEffect(() => {
     const secciones = [...document.querySelectorAll('[data-foto]')]
     try {
-      fondo.current = crearFondo(lienzo.current, secciones, secciones.map((s) => fotos[s.dataset.foto]))
+      fondo.current = crearFondo(lienzo.current, secciones, [...document.querySelectorAll('.banda')], secciones.map((s) => fotos[s.dataset.foto]))
     } catch (e) {
       console.warn('Sin fondo animado:', e.message)
     }
@@ -53,6 +51,7 @@ export default function App() {
       let id = ''
       for (const s of secciones) if (s.getBoundingClientRect().top < innerHeight * 0.5) id = s.id
       setActiva(id)
+      document.documentElement.dataset.seccion = id
     }
     alScroll()
     addEventListener('scroll', alScroll, { passive: true })
@@ -115,7 +114,7 @@ export default function App() {
 
       <main>
         <Inmersiva id="inicio">
-          <Titulo como="h1">Leonel Rossi</Titulo>
+          <Titulo como="h1" elastico quieto={quieto}>Leonel Rossi</Titulo>
           <p>Desarrollo aplicaciones web, entreno gente, hago techno y enseño programación.</p>
           <div className="acciones">
             <a className="boton" href="#codigo">Ver proyectos</a>
@@ -164,6 +163,12 @@ export default function App() {
               <a className="boton" href={tienda.enlace}>Ver el código<span className="oculto"> de la tienda online</span></a>
             </div>
           </article>
+
+          <div className="cintas" aria-hidden="true">
+            {[['React', 'Node.js', 'TypeScript', 'MongoDB', 'Next.js'], ['Express', 'Tailwind CSS', 'Redux', 'Vitest', 'Linux']].map((fila) => (
+              <p key={fila[0]}>{[...fila, ...fila].map((x, i) => <span key={i}>{x}</span>)}</p>
+            ))}
+          </div>
         </div>
 
         <Inmersiva id="entreno">
